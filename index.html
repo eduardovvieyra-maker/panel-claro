@@ -2615,7 +2615,7 @@ function concRender() {
     ${d.pagoClaro?`<div class="conc-kpi ck-blue"><div class="conc-kpi-lbl">Pago Claro</div><div class="conc-kpi-val">${AR2(d.pagoClaro.monto)}</div><div class="conc-kpi-sub">${d.pagoClaro.fecha}</div></div>`:''}
     <div class="conc-kpi ck-teal"><div class="conc-kpi-lbl">Cobrado (transf.)</div><div class="conc-kpi-val">${AR2(totalTransf+totalTransfExtra)}</div><div class="conc-kpi-sub">acreditaciones bancarias</div></div>
     ${totalEfectivo>0?`<div class="conc-kpi ck-amber"><div class="conc-kpi-lbl">Cobrado (efectivo)</div><div class="conc-kpi-val">${AR2(totalEfectivo)}</div><div class="conc-kpi-sub">confirmado manual</div></div>`:''}
-    ${diff!==null?`<div class="conc-kpi ${diff>=0?'ck-green':'ck-red'}"><div class="conc-kpi-lbl">Diferencia</div><div class="conc-kpi-val" style="color:var(--${diff>=0?'green':'red'})">${fmtDiff(diff)}</div><div class="conc-kpi-sub">${diff>=0?'Superávit':'Falta cobrar'}</div></div>`:''}
+    ${diff!==null?`<div class="conc-kpi ${diff>=0?'ck-green':'ck-red'}"><div class="conc-kpi-lbl">Diferencia</div><div class="conc-kpi-val" style="color:var(--${diff>=0?'green':'red'})">${fmtDiff(diff)}</div><div class="conc-kpi-sub">${diff>=0?'Superávit':(d.sinAsignar&&d.sinAsignar.length?'Por conciliar':'Falta cobrar')}</div></div>`:''}
     <div class="conc-kpi ck-amber"><div class="conc-kpi-lbl">Grupos pendientes</div><div class="conc-kpi-val" style="color:var(--amber)">${countPend}</div><div class="conc-kpi-sub">con recibo, sin confirmar</div></div>
     <div class="conc-kpi ck-green"><div class="conc-kpi-lbl">Grupos cobrados</div><div class="conc-kpi-val" style="color:var(--green)">${countCob}</div><div class="conc-kpi-sub">confirmados</div></div>
   `;
