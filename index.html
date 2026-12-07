@@ -697,7 +697,7 @@ input[type=range]{flex:1;min-width:120px;accent-color:var(--blue);height:4px;cur
   <section class="page-section" id="page-conciliacion">
     <div class="page-header">
       <div><div class="page-title">Conciliación de cobros</div><div class="page-sub">Banco Patagonia CA $ 373-373006047-000 · Cruzado con factura Claro</div></div>
-      <button class="btn btn-primary" style="margin-left:auto;align-self:flex-start;white-space:nowrap" onclick="doRefresh()">↻ Actualizar</button>
+      <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost" onclick="document.getElementById('patagonia-pdf').click()">Cargar resumen Patagonia</button><input id="patagonia-pdf" type="file" accept="application/pdf" style="display:none" onchange="concImportBankStatement(this)"><button class="btn btn-primary" onclick="doRefresh()">↻ Actualizar</button></div>
     </div>
     <div id="conc-kpis" class="conc-kpi-row"></div>
     <div class="conc-note" id="conc-note"></div>
@@ -2375,6 +2375,8 @@ function concSave(obj) {
 // metodo: 'transf'=siempre transfiere, 'efectivo'=siempre efectivo, 'mixto'=puede ser cualquiera
 /*CONC:INICIO*/
 const CONC_MESES = {
+  nov:{label:'Noviembre 2026',pagoClaro:{fecha:'17/11/2026',monto:1291969.83},nota:'Resumen Banco Patagonia noviembre 2026. Pago Claro $ 1.291.969,83: factura octubre $ 621.917,64 + factura noviembre $ 670.052,19. Créditos identificados por ordenante coincidente con el panel: $ 383.202. Créditos sin identificar: $ 1.479.020; quedan separados y no se atribuyen a personas. No se cuentan intereses ni bonificaciones.',grupos:[{id:'boari_nov',n:'Boari',rec:true,metodo:'transf',cobros:[]},{id:'fior_dl_nov',n:'Fiorini / De Lucas',rec:true,metodo:'transf',cobros:[{f:'05/11',q:'Fiorini Evangelina',m:170640}]},{id:'fior_cab_nov',n:'Fiorini / Cabrera',rec:true,metodo:'transf',cobros:[]},{id:'rev_nov',n:'Reverdito / Fiorini',rec:true,metodo:'transf',cobros:[{f:'11/11',q:'Fiorini Claudia',m:53796}]},{id:'horacio_nov',n:'Horacio Vieyra',rec:true,metodo:'transf',cobros:[{f:'11/11',q:'Vieyra E.H.',m:22766}]},{id:'vcab_nov',n:'Vieyra / Caballero',rec:false,metodo:'nr',cobros:[]},{id:'vfam_nov',n:'Vieyra familia',rec:false,metodo:'nr',cobros:[]},{id:'delc_nov',n:'Delcausse / Hornus',rec:true,metodo:'mixto',cobros:[]},{id:'carlitos_nov',n:'Carlitos Boari',rec:true,metodo:'efectivo',cobros:[]},{id:'taller_nov',n:'Taller / VES Hnos',rec:false,metodo:'nr',cobros:[]}],sinAsignar:[{f:'02/11',q:'Mercado Pago',m:75000},{f:'11/11',q:'Transferencia sin ordenante consignado',m:50732},{f:'13/11',q:'Mercado Pago',m:70050},{f:'16/11',q:'Facturas',m:1500},{f:'17/11',q:'Transferencia D/C sin ordenante consignado',m:600000},{f:'17/11',q:'Tarj. virtual CM',m:400000},{f:'17/11',q:'Tarj. virtual CM',m:200000},{f:'24/11',q:'Mercado Pago',m:61738},{f:'30/11',q:'Casanova, María',m:20000}]},
+
   oct:{
     label:'Octubre 2026', pagoClaro:null,
     nota:'Parcial: movimientos reales del Banco Patagonia hasta el 28/10/2026 (todavía no hay extracto de octubre). La factura 1340-00749074 vence el 02/11 y Claro todavía no figura pagado. Cuando llegue el extracto de octubre este bloque se reemplaza.',
@@ -2871,6 +2873,27 @@ function doRefresh() {
   const lo=$('loading'); if(lo) lo.style.display='flex';
   const u = new URL(location.href); u.searchParams.set('v', Date.now());
   location.replace(u.toString());
+}
+
+async function concImportBankStatement(input){
+ const file=input.files&&input.files[0];if(!file)return;input.value='';
+ try{
+  if(!window.pdfjsLib)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';s.onload=ok;s.onerror=()=>no(Error('No se pudo cargar lector PDF'));document.head.appendChild(s)});
+  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;let t='';
+  for(let p=1;p<=pdf.numPages;p++){const pg=await pdf.getPage(p),x=await pg.getTextContent();t+=x.items.map(z=>z.str).join(' ')+'\n'}
+  if(!/Banco Patagonia/i.test(t)||!/373[\s-]*373006047/.test(t))throw Error('El PDF no corresponde a la cuenta Patagonia terminada en 6047');
+  const k=getConcKey(),d=k&&CONC_MESES[k];if(!d)throw Error('Seleccioná el mes del resumen');
+  const sec=(t.split(/TRANSFERENCIAS RECIBIDAS/i)[1]||'').split(/TRANSFERENCIAS ENVIADAS/i)[0]||'';
+  const re=/(\d{1,2})\/(\d{1,2})\/(\d{2})\s+(.+?)\s+(?:VARIOS|OTROS|FACTURAS)\b.*?([\d.]+,\d{2})\s+CA\s+\$/ig,rows=[];let m;
+  while((m=re.exec(sec))){const a=Number(m[5].replace(/\./g,'').replace(',','.'));if(a>0)rows.push({f:m[1].padStart(2,'0')+'/'+m[2].padStart(2,'0'),q:m[4].trim(),m:a})}
+  if(!rows.length)throw Error('No se leyeron transferencias recibidas; no se guardó ningún cambio');
+  const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),bucket={};d.grupos.forEach(g=>bucket[g.id]=[]);
+  const unknown=[];
+  rows.forEach(x=>{const n=norm(x.q);let id=null;if(n.includes('fiorini evangelina'))id='fior_dl_'+k;else if(n.includes('fiorini claudia'))id='rev_'+k;else if(n.includes('vieyra e h')||n.includes('horacio vieyra'))id='horacio_'+k;else if(n.includes('m cristina')||n.includes('boari javier'))id='boari_'+k;else if(n.includes('jose fiorini')||n.includes('carolina cabrera'))id='fior_cab_'+k;else if(n.includes('mario delcausse'))id='delc_'+k;if(id&&bucket[id])bucket[id].push(x);else unknown.push(x)});
+  d.grupos.forEach(g=>g.cobros=bucket[g.id]);const save=concLoad();save['patagonia_'+k]={sinAsignar:unknown,archivo:file.name,fecha:new Date().toISOString()};concSave(save);concRender();
+  alert('Leídas '+rows.length+' transferencias: '+(rows.length-unknown.length)+' asignadas por coincidencia de nombre y '+unknown.length+' sin asignar. Revisá los créditos no identificados.');
+ }catch(e){alert('No se modificó la conciliación: '+e.message)}
 }
 </script>
 </body>
