@@ -2375,7 +2375,7 @@ function concSave(obj) {
 // metodo: 'transf'=siempre transfiere, 'efectivo'=siempre efectivo, 'mixto'=puede ser cualquiera
 /*CONC:INICIO*/
 const CONC_MESES = {
-  nov:{label:'Noviembre 2026',pagoClaro:{fecha:'17/11/2026',monto:670052.19,totalDebitado:1291969.83,notaPago:'Factura propia de noviembre $ 670.052,19; debitada junto con saldo anterior $ 621.917,64. Débito bancario total: $ 1.291.969,83.'},nota:'La factura de noviembre 1340-00918186 tiene importe propio $ 670.052,19 (vencía 01/12; pagada por adelantado). El 17/11 se debitó junto con la factura anterior 1340-00749074, de $ 621.917,64 (vencía 02/11): débito bancario total $ 1.291.969,83. Los ingresos acreditados en octubre quedan en la pestaña Octubre y no se duplican en noviembre. En noviembre se identifican $ 383.202 por ordenantes asignados. El crédito de Horacio por $ 22.766 está identificado por separado como pago del período octubre, acreditado el 05/11. Su cuenta de noviembre es $ 40.397 y sigue pendiente completo hasta acreditar el importe exacto. Otros créditos por $ 1.479.020 quedan sin asignar hasta confirmar su origen. No se cuentan intereses ni bonificaciones. En el detalle, Ernesto figura con fecha 05/11 en el listado de transferencias recibidas, pero el mayor registra la acreditación el 11/11; se muestra la fecha del mayor.',grupos:[{id:'boari_nov',n:'Boari',rec:true,metodo:'transf',cobros:[{f:'11/11',q:'Fiorini, María C.',m:136000}]},{id:'fior_dl_nov',n:'Fiorini / De Lucas',rec:true,metodo:'transf',cobros:[{f:'05/11',q:'Fiorini Evangelina',m:170640}]},{id:'fior_cab_nov',n:'Fiorini / Cabrera',rec:true,metodo:'transf',cobros:[]},{id:'rev_nov',n:'Reverdito / Fiorini',rec:true,metodo:'transf',cobros:[{f:'11/11',q:'Fiorini Claudia',m:53796}]},{id:'horacio_nov',n:'Horacio Vieyra',rec:true,metodo:'transf',cobros:[{f:'05/11',q:'Vieyra/Ernesto (período octubre)',m:22766}],notaPeriodo:'Noviembre: total a cobrar $ 40.397,00. Acreditado en noviembre: $ 22.766,00 del período octubre. Saldo pendiente de noviembre: $ 40.397,00.'},{id:'vcab_nov',n:'Vieyra / Caballero',rec:false,metodo:'nr',cobros:[]},{id:'vfam_nov',n:'Vieyra familia',rec:false,metodo:'nr',cobros:[]},{id:'delc_nov',n:'Delcausse / Hornus',rec:true,metodo:'mixto',cobros:[]},{id:'carlitos_nov',n:'Carlitos Boari',rec:true,metodo:'efectivo',cobros:[]},{id:'taller_nov',n:'Taller / VES Hnos',rec:false,metodo:'nr',cobros:[]}],sinAsignar:[{f:'02/11',q:'Mercado Pago',m:75000},{f:'11/11',q:'Transferencia sin ordenante consignado',m:50732},{f:'13/11',q:'Mercado Pago',m:70050},{f:'16/11',q:'Facturas',m:1500},{f:'17/11',q:'Transferencia D/C sin ordenante consignado',m:600000},{f:'17/11',q:'Tarj. virtual CM',m:400000},{f:'17/11',q:'Tarj. virtual CM',m:200000},{f:'24/11',q:'Mercado Pago',m:61738},{f:'30/11',q:'Casanova, María',m:20000}]},
+  nov:{label:'Noviembre 2026',pagoClaro:{fecha:'17/11/2026',monto:670052.19,totalDebitado:1291969.83,notaPago:'Factura propia de noviembre $ 670.052,19; debitada junto con saldo anterior $ 621.917,64. Débito bancario total: $ 1.291.969,83.'},nota:'La factura de noviembre 1340-00918186 tiene importe propio $ 670.052,19 (vencía 01/12; pagada por adelantado). El 17/11 se debitó junto con la factura anterior 1340-00749074, de $ 621.917,64 (vencía 02/11): débito bancario total $ 1.291.969,83. Los ingresos acreditados en octubre quedan en la pestaña Octubre y no se duplican en noviembre. En noviembre se identifican $ 360.436 por ordenantes asignados para el período noviembre. El crédito de Horacio por $ 22.766, acreditado el 05/11, corresponde a octubre y se muestra por separado; no reduce ni integra los cobros de noviembre. Su cuenta de noviembre es $ 40.397 y sigue pendiente completa hasta acreditar el importe exacto. Otros créditos por $ 1.479.020 quedan sin asignar hasta confirmar su origen. No se cuentan intereses ni bonificaciones. En el detalle, Ernesto figura con fecha 05/11 en el listado de transferencias recibidas, pero el mayor registra la acreditación el 11/11; se muestra la fecha del mayor.',grupos:[{id:'boari_nov',n:'Boari',rec:true,metodo:'transf',cobros:[{f:'11/11',q:'Fiorini, María C.',m:136000}]},{id:'fior_dl_nov',n:'Fiorini / De Lucas',rec:true,metodo:'transf',cobros:[{f:'05/11',q:'Fiorini Evangelina',m:170640}]},{id:'fior_cab_nov',n:'Fiorini / Cabrera',rec:true,metodo:'transf',cobros:[]},{id:'rev_nov',n:'Reverdito / Fiorini',rec:true,metodo:'transf',cobros:[{f:'11/11',q:'Fiorini Claudia',m:53796}]},{id:'horacio_nov',n:'Horacio Vieyra',rec:true,metodo:'transf',cobros:[],cobrosAnteriores:[{f:'05/11',q:'Vieyra/Ernesto — período octubre',m:22766}],notaPeriodo:'Noviembre pendiente: $ 40.397,00. El pago de $ 22.766,00 acreditado el 05/11 corresponde a octubre y no se imputa a noviembre.'},{id:'vcab_nov',n:'Vieyra / Caballero',rec:false,metodo:'nr',cobros:[]},{id:'vfam_nov',n:'Vieyra familia',rec:false,metodo:'nr',cobros:[]},{id:'delc_nov',n:'Delcausse / Hornus',rec:true,metodo:'mixto',cobros:[]},{id:'carlitos_nov',n:'Carlitos Boari',rec:true,metodo:'efectivo',cobros:[]},{id:'taller_nov',n:'Taller / VES Hnos',rec:false,metodo:'nr',cobros:[]}],sinAsignar:[{f:'02/11',q:'Mercado Pago',m:75000},{f:'11/11',q:'Transferencia sin ordenante consignado',m:50732},{f:'13/11',q:'Mercado Pago',m:70050},{f:'16/11',q:'Facturas',m:1500},{f:'17/11',q:'Transferencia D/C sin ordenante consignado',m:600000},{f:'17/11',q:'Tarj. virtual CM',m:400000},{f:'17/11',q:'Tarj. virtual CM',m:200000},{f:'24/11',q:'Mercado Pago',m:61738},{f:'30/11',q:'Casanova, María',m:20000}]},
 
   oct:{
     label:'Octubre 2026', pagoClaro:null,
@@ -2583,6 +2583,19 @@ function concRender() {
   const saved = concLoad();
   const bankSaved = saved['patagonia_'+key];
   if (bankSaved && bankSaved.grupos) { d.grupos.forEach(g => { if (bankSaved.grupos[g.id]) g.cobros = bankSaved.grupos[g.id]; }); if (bankSaved.sinAsignar) d.sinAsignar = bankSaved.sinAsignar; }
+  // Compatibilidad con datos guardados: mover el crédito previo de Horacio fuera del cobro de noviembre.
+  if (key === 'nov') {
+    const horacio = d.grupos.find(g => g.id === 'horacio_nov');
+    if (horacio) {
+      const anteriores = (horacio.cobros || []).filter(c => /per[ií]odo octubre/i.test(c.q || ''));
+      if (anteriores.length) {
+        const unicos = new Map([...(horacio.cobrosAnteriores || []), ...anteriores].map(c => [`${c.f}|${c.m}|${c.q}`, c]));
+        horacio.cobrosAnteriores = [...unicos.values()];
+        horacio.cobros = (horacio.cobros || []).filter(c => !anteriores.includes(c));
+      }
+      if (!horacio.cobros.length && saved.horacio_nov) saved.horacio_nov = { ...saved.horacio_nov, estado: 'pendiente' };
+    }
+  }
   const AR2 = n => n==null?'—':'$ '+Number(n).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const fmtDiff = n => (n>=0?'+':'') + '$ '+Math.abs(Number(n)).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
 
@@ -2639,9 +2652,11 @@ function concRender() {
     const formaOpts = ['transf','efectivo','mixto'].map(v=>`<option value="${v}" ${(sd.forma||g.metodo)===v?'selected':''}>${concFormaTexto(v)}</option>`).join('');
 
     // acreditaciones
-    const acred = g.cobros.length
-      ? g.cobros.map(c=>`<span style="display:block;font-size:13px">${c.f} ${c.q}: <strong>${AR2(c.m)}</strong></span>`).join('')
-      : '<span style="color:var(--text3);font-size:13px">—</span>';
+    const acredItems = [
+      ...g.cobros.map(c=>`<span style="display:block;font-size:13px">${c.f} ${c.q}: <strong>${AR2(c.m)}</strong></span>`),
+      ...(g.cobrosAnteriores || []).map(c=>`<span style="display:block;font-size:13px;color:var(--text3)">Período anterior · ${c.f} ${c.q}: <strong>${AR2(c.m)}</strong></span>`)
+    ];
+    const acred = acredItems.length ? acredItems.join('') : '<span style="color:var(--text3);font-size:13px">—</span>';
 
     // Monto cobrado a mostrar: transferencias bancarias si las hay,
     // o total calculado del grupo si está marcado cobrado sin transf registrada
@@ -2704,9 +2719,11 @@ function concRender() {
     const nota = [g.notaPeriodo, sd.nota].filter(Boolean).join(' · ');
     const formaOpts = ['transf','efectivo','mixto'].map(v=>`<option value="${v}" ${(sd.forma||g.metodo)===v?'selected':''}>${concFormaTexto(v)}</option>`).join('');
 
-    const acred = g.cobros.length
-      ? g.cobros.map(c=>`${c.f} · ${c.q}: ${AR2(c.m)}`).join('<br>')
-      : g.rec ? '<span style="color:var(--text3)">Sin acreditación bancaria</span>' : '<span style="color:var(--text3)">Sin recibo — no se gestiona</span>';
+    const acredItems = [
+      ...g.cobros.map(c=>`${c.f} · ${c.q}: ${AR2(c.m)}`),
+      ...(g.cobrosAnteriores || []).map(c=>`Período anterior · ${c.f} ${c.q}: ${AR2(c.m)}`)
+    ];
+    const acred = acredItems.length ? acredItems.join('<br>') : g.rec ? '<span style="color:var(--text3)">Sin acreditación bancaria</span>' : '<span style="color:var(--text3)">Sin recibo — no se gestiona</span>';
 
     cards += `<div class="cobro-card" id="ccard-${g.id}">
       <div class="cobro-header">
