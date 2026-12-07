@@ -2583,8 +2583,8 @@ function concRender() {
   const saved = concLoad();
   const bankSaved = saved['patagonia_'+key];
   if (bankSaved && bankSaved.grupos) { d.grupos.forEach(g => { if (bankSaved.grupos[g.id]) g.cobros = bankSaved.grupos[g.id]; }); if (bankSaved.sinAsignar) d.sinAsignar = bankSaved.sinAsignar; }
-  const AR2 = n => n==null?'—':'$ '+Math.round(n).toLocaleString('es-AR');
-  const fmtDiff = n => (n>=0?'+':'') + '$ '+Math.abs(Math.round(n)).toLocaleString('es-AR');
+  const AR2 = n => n==null?'—':'$ '+Number(n).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const fmtDiff = n => (n>=0?'+':'') + '$ '+Math.abs(Number(n)).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
 
   // KPIs
   const fMes = getMes();
