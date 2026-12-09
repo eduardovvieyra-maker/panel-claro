@@ -1,0 +1,1 @@
+{ "functions": { "api/actualizar.js": { "maxDuration": 60, "includeFiles": "{lib,tools}/**" } } }

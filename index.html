@@ -568,6 +568,8 @@ input[type=range]{flex:1;min-width:120px;accent-color:var(--blue);height:4px;cur
     ⚠ Modo demo — subí los PDFs a la carpeta <strong>Facturas Claro</strong> en Drive y presioná Actualizar.
   </div>
 
+  <div id="auto-avisos" style="display:none;margin:8px 14px;padding:10px 12px;border:1px solid #d97706;background:rgba(217,119,6,.12);border-radius:10px;font-size:13px;line-height:1.5"></div>
+
   <!-- TOPBAR GLOBAL -->
   <div class="topbar-global" style="background:var(--bg2);border-bottom:0.5px solid var(--border);padding:8px 14px;position:sticky;top:0;z-index:10">
     <div style="display:flex;align-items:center;gap:8px;width:100%">
@@ -2800,6 +2802,7 @@ function concSetNota(id, val) {
 /* ─── DRIVE ─── */
 window.addEventListener('load', () => {
   // Cargar datos locales INMEDIATAMENTE — no esperar al Drive
+  try{ const a=autoLoad(); autoAplicar(a); autoMostrarAvisos(a); }catch(e){}
   init();
 
   // En segundo plano, intentar actualizar desde Drive
@@ -2884,8 +2887,49 @@ function init() {
   concSyncFromCloud().catch(()=>{});
 }
 
-function doRefresh() {
-  // Si corre dentro de Apps Script, usa Drive; si no (Vercel), recarga la última versión publicada
+/* ─── ACTUALIZAR AUTOMÁTICO (api/actualizar → Drive) ─── */
+const AUTO_LS = 'claro_auto_v1';
+function autoLoad(){ try{ return JSON.parse(localStorage.getItem(AUTO_LS)||'{}'); }catch{ return {}; } }
+function autoSave(o){ try{ localStorage.setItem(AUTO_LS, JSON.stringify(o)); }catch{} }
+
+// Chequea que la factura nueva cierre con los grupos conocidos (líneas nuevas / que faltan)
+function autoChequeaFactura(f){
+  const conocidas = new Set(GRUPOS.flatMap(g=>g.ls)), leidas = new Set(f.lineas.map(l=>l.linea));
+  const nuevas = f.lineas.filter(l=>!conocidas.has(l.linea));
+  if(nuevas.length) return 'línea(s) nueva(s) sin grupo: '+nuevas.map(l=>l.linea+' '+l.usuario).join('; ')+'. Decile a Claude de quién son.';
+  const faltan = [...conocidas].filter(l=>!leidas.has(l));
+  if(faltan.length) return 'faltan líneas que antes estaban: '+faltan.join(', ');
+  return '';
+}
+
+// Suma al panel (en memoria) lo que trajo Drive y lo que quedó guardado de la última vez
+function autoAplicar(a){
+  if(!a) return;
+  const nros = new Set(FACTURAS.map(f=>f.nroFact).filter(Boolean));
+  (a.facturas||[]).forEach(f=>{
+    if(nros.has(f.nroFact)) return;
+    const err = autoChequeaFactura(f);
+    if(err){ (a.avisos=a.avisos||[]).push({tipo:'factura',msg:'No cargué la factura '+f.nroFact+' ('+f.mesLabel+'): '+err}); return; }
+    FACTURAS.push(f); nros.add(f.nroFact);
+  });
+  FACTURAS.sort((x,y)=> x.fechaISO < y.fechaISO ? -1 : x.fechaISO > y.fechaISO ? 1 : 0);
+  Object.entries(a.conciliacion||{}).forEach(([k,b])=>{ if(!CONC_MESES[k]) CONC_MESES[k]=b; });
+}
+
+function autoMostrarAvisos(a){
+  const el=$('auto-avisos'); if(!el) return;
+  const R=n=>Math.round(n).toLocaleString('es-AR');
+  const L=[];
+  (a.avisos||[]).forEach(x=>L.push('⚠ '+x.msg));
+  (a.sinAsignar||[]).forEach(x=>L.push('⚠ Transferencia sin asignar ('+x.mes+'): '+x.f+' · '+x.nombre+' · $ '+R(x.m)+'. Decile a Claude a qué grupo va.'));
+  (a.sinConfirmar||[]).forEach(x=>L.push('ℹ '+x.mes+': asignación sin confirmar → '+x.regla));
+  if(!L.length){ el.style.display='none'; el.innerHTML=''; return; }
+  el.innerHTML='<div style="display:flex;gap:8px;align-items:flex-start"><div style="flex:1">'+L.map(t=>'<div>'+t.replace(/</g,'&lt;')+'</div>').join('')+'</div><button class="btn btn-ghost" onclick="this.closest(\'#auto-avisos\').style.display=\'none\'">Cerrar</button></div>';
+  el.style.display='block';
+}
+
+async function doRefresh() {
+  // Dentro de Apps Script (versión vieja): usa Drive de ahí
   try {
     if (typeof google !== 'undefined' && google.script && google.script.run) {
       const lo=$('loading'); if(lo) lo.style.display='flex';
@@ -2894,9 +2938,33 @@ function doRefresh() {
       return;
     }
   } catch(e) {}
-  const lo=$('loading'); if(lo) lo.style.display='flex';
-  const u = new URL(location.href); u.searchParams.set('v', Date.now());
-  location.replace(u.toString());
+  const lo=$('loading'); if(lo){ lo.style.display='flex'; const sp=lo.querySelector('span'); if(sp) sp.textContent='Buscando facturas y extractos nuevos en Drive…'; }
+  try {
+    const conoce = FACTURAS.map(f=>f.nroFact).filter(Boolean).join(',');
+    const meses = Object.keys(CONC_MESES).join(',');
+    const r = await fetch('/api/actualizar?conoce='+encodeURIComponent(conoce)+'&meses='+encodeURIComponent(meses), {cache:'no-store'});
+    if(!r.ok) throw new Error('el servidor respondió '+r.status);
+    const a = await r.json();
+    if(!a.ok) throw new Error(a.error||'error desconocido');
+    // Guardar lo nuevo (acumulado) para que siga visible al volver a abrir el panel
+    const prev = autoLoad();
+    const acum = { facturas:[...(prev.facturas||[])], conciliacion:{...(prev.conciliacion||{})} };
+    (a.facturas||[]).forEach(f=>{ if(!acum.facturas.some(x=>x.nroFact===f.nroFact)) acum.facturas.push(f); });
+    Object.assign(acum.conciliacion, a.conciliacion||{});
+    autoAplicar({facturas:a.facturas, conciliacion:a.conciliacion, avisos:a.avisos});
+    acum.avisos = a.avisos||[]; acum.sinAsignar = [...(prev.sinAsignar||[]).filter(x=>!(a.conciliacion||{})[x.key]), ...(a.sinAsignar||[])];
+    acum.ts = Date.now();
+    autoSave(acum);
+    autoMostrarAvisos({avisos:a.avisos, sinAsignar:acum.sinAsignar, sinConfirmar:a.sinConfirmar});
+    init();
+    const nuevas=(a.facturas||[]).length, nconc=Object.keys(a.conciliacion||{}).length;
+    if(!nuevas && !nconc && !(a.avisos||[]).length) alert('Todo al día: no hay facturas ni extractos nuevos en Drive.');
+    else if(nuevas||nconc) alert('Listo: '+nuevas+' factura(s) y '+nconc+' extracto(s) nuevo(s) cargados.');
+  } catch(e) {
+    const lo2=$('loading'); if(lo2) lo2.style.display='none';
+    autoMostrarAvisos({avisos:[{msg:'No pude actualizar desde Drive: '+e.message+'. Los datos que ves son los últimos guardados.'}]});
+    init();
+  }
 }
 
 async function concImportBankStatement(input){

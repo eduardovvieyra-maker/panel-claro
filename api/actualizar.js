@@ -1,0 +1,119 @@
+// Botón "Actualizar" del Panel Claro. Lee las carpetas de Drive con una cuenta de servicio
+// (solo lectura), interpreta las facturas Claro y los extractos del Banco Patagonia nuevos
+// y devuelve JSON. No escribe nada en Drive ni en el repo: el panel lo suma en pantalla.
+// Variable de entorno: GOOGLE_SERVICE_ACCOUNT_JSON (contenido completo del JSON de la clave).
+'use strict';
+const crypto = require('crypto');
+const { parseFactura, parseExtracto, KEY } = require('../lib/claro.js');
+const cfg = require('../tools/pagadores.json');
+
+const CARPETA_FACTURAS = '1W7ybqyJfYCCmrsU34GSk-hE-t2t859Zv';
+const CARPETA_PATAGONIA = '1xpcteaJQCKqXp0vali-hxauVPq5XFZ3Q';
+const MESES_ES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+const b64u = b => Buffer.from(b).toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+
+async function token(sa) {
+  const now = Math.floor(Date.now() / 1000);
+  const head = b64u(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const body = b64u(JSON.stringify({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/drive.readonly', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3000 }));
+  const firma = crypto.createSign('RSA-SHA256').update(head + '.' + body).sign(sa.private_key);
+  const r = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=' + head + '.' + body + '.' + b64u(firma)
+  });
+  const j = await r.json();
+  if (!j.access_token) throw new Error('Google no dio acceso: ' + (j.error_description || j.error || r.status));
+  return j.access_token;
+}
+
+async function listar(tk, carpeta) {
+  const q = encodeURIComponent(`'${carpeta}' in parents and trashed=false and mimeType='application/pdf'`);
+  const r = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime desc&pageSize=100&fields=files(id,name,modifiedTime)&supportsAllDrives=true&includeItemsFromAllDrives=true`, { headers: { Authorization: 'Bearer ' + tk } });
+  const j = await r.json();
+  if (!r.ok) throw new Error('No puedo listar la carpeta (' + (j.error && j.error.message || r.status) + '). ¿Está compartida con la cuenta de servicio?');
+  return j.files || [];
+}
+
+async function bajar(tk, id) {
+  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true`, { headers: { Authorization: 'Bearer ' + tk } });
+  if (!r.ok) throw new Error('no pude bajar el PDF (' + r.status + ')');
+  return new Uint8Array(await r.arrayBuffer());
+}
+
+// Devuelve { flujo, filas }: texto en orden de lectura del PDF y texto agrupado por renglón (misma altura Y)
+async function textoPdf(data) {
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const pdf = await pdfjs.getDocument({ data, useSystemFonts: true, disableFontFace: true, verbosity: 0 }).promise;
+  let flujo = '', filas = '';
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const tc = await (await pdf.getPage(p)).getTextContent();
+    const it = tc.items.filter(i => i.str && i.str.trim());
+    flujo += it.map(i => i.str).join(' ') + '\n';
+    const rows = [];
+    it.forEach(i => {
+      const y = i.transform[5], x = i.transform[4];
+      let row = rows.find(r => Math.abs(r.y - y) < 2.5);
+      if (!row) rows.push(row = { y, items: [] });
+      row.items.push({ x, s: i.str });
+    });
+    rows.sort((a, b) => b.y - a.y);
+    filas += rows.map(r => r.items.sort((a, b) => a.x - b.x).map(i => i.s).join(' ')).join('\n') + '\n';
+  }
+  return { flujo, filas };
+}
+
+module.exports = async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const out = { ok: true, facturas: [], conciliacion: {}, avisos: [], sinAsignar: [], sinConfirmar: [], revisados: { facturas: 0, extractos: 0 } };
+  try {
+    if (!process.env.GOOGLE_SERVICE_ACCOUNT_JSON) throw new Error('Falta configurar GOOGLE_SERVICE_ACCOUNT_JSON en Vercel');
+    const sa = JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_JSON);
+    const q = req.query || {};
+    const conoce = String(q.conoce || '').split(',').filter(Boolean);
+    const meses = String(q.meses || '').split(',').filter(Boolean);
+    const tk = await token(sa);
+
+    // ── Facturas Claro
+    const fa = await listar(tk, CARPETA_FACTURAS);
+    for (const f of fa.filter(f => /^Factura_\d+\.pdf$/i.test(f.name)).slice(0, 8)) {
+      const sufijo = f.name.match(/\d+/)[0].padStart(8, '0');
+      if (conoce.some(n => n.endsWith('-' + sufijo))) continue;
+      out.revisados.facturas++;
+      try {
+        const t = await textoPdf(await bajar(tk, f.id));
+        let r = parseFactura(t.filas);
+        if (r.error) { const r2 = parseFactura(t.flujo); if (!r2.error) r = r2; }
+        if (r.error) { out.avisos.push({ tipo: 'factura', archivo: f.name, msg: 'No cargué la factura ' + (r.nroFact || f.name) + ': ' + r.error }); continue; }
+        if (conoce.includes(r.entry.nroFact)) continue;
+        out.facturas.push(r.entry);
+        r.avisos.forEach(a => out.avisos.push({ tipo: 'factura', archivo: f.name, msg: a }));
+      } catch (e) { out.avisos.push({ tipo: 'factura', archivo: f.name, msg: 'No pude leer ' + f.name + ': ' + e.message }); }
+    }
+
+    // ── Extractos Banco Patagonia ("<mes> 2026.pdf")
+    const pa = await listar(tk, CARPETA_PATAGONIA);
+    for (const f of pa) {
+      const m = f.name.match(new RegExp('^(' + MESES_ES.join('|') + ') (\\d{4})\\.pdf$', 'i'));
+      if (!m) continue;
+      const i = MESES_ES.indexOf(m[1].toLowerCase()), anio = +m[2];
+      const key = KEY[i] + (anio === 2026 ? '' : String(anio).slice(2));
+      if (meses.includes(key) || out.conciliacion[key]) continue;
+      out.revisados.extractos++;
+      try {
+        const t = await textoPdf(await bajar(tk, f.id));
+        let r = parseExtracto(t.flujo, cfg);
+        if (r.error) { const r2 = parseExtracto(t.filas, cfg); if (!r2.error) r = r2; }
+        if (r.error) { out.avisos.push({ tipo: 'extracto', archivo: f.name, msg: 'No cargué el extracto ' + f.name + ': ' + r.error }); continue; }
+        if (r.key !== key) { out.avisos.push({ tipo: 'extracto', archivo: f.name, msg: 'El archivo ' + f.name + ' es del período ' + r.label + '. No lo cargué.' }); continue; }
+        if (meses.includes(r.key)) continue;
+        out.conciliacion[r.key] = r.bloque;
+        r.sinAsignar.forEach(s => out.sinAsignar.push({ mes: r.label, ...s }));
+        r.sinConfirmar.forEach(s => out.sinConfirmar.push({ mes: r.label, regla: s }));
+      } catch (e) { out.avisos.push({ tipo: 'extracto', archivo: f.name, msg: 'No pude leer ' + f.name + ': ' + e.message }); }
+    }
+  } catch (e) {
+    out.ok = false; out.error = e.message;
+  }
+  res.status(200).json(out);
+};
