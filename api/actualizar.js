@@ -7,7 +7,8 @@ const crypto = require('crypto');
 const { parseFactura, parseExtracto, KEY } = require('../lib/claro.js');
 const cfg = require('../tools/pagadores.json');
 
-const CARPETA_FACTURAS = '1W7ybqyJfYCCmrsU34GSk-hE-t2t859Zv';
+// "Facturas Claro" (donde Eduardo guarda las facturas) y "Guardado desde Chrome" (descargas del teléfono)
+const CARPETAS_FACTURAS = ['1fTGQppB5FFlWfM9eC14pqD0rxRej_28z', '1W7ybqyJfYCCmrsU34GSk-hE-t2t859Zv'];
 const CARPETA_PATAGONIA = '1xpcteaJQCKqXp0vali-hxauVPq5XFZ3Q';
 const MESES_ES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
@@ -27,11 +28,11 @@ async function token(sa) {
   return j.access_token;
 }
 
-async function listar(tk, carpeta) {
+async function listar(tk, carpeta, quien) {
   const q = encodeURIComponent(`'${carpeta}' in parents and trashed=false and mimeType='application/pdf'`);
   const r = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime desc&pageSize=100&fields=files(id,name,modifiedTime)&supportsAllDrives=true&includeItemsFromAllDrives=true`, { headers: { Authorization: 'Bearer ' + tk } });
   const j = await r.json();
-  if (!r.ok) throw new Error('No puedo listar la carpeta (' + (j.error && j.error.message || r.status) + '). ¿Está compartida con la cuenta de servicio?');
+  if (!r.ok) throw new Error('No puedo listar la carpeta (' + (j.error && j.error.message || r.status) + '). Compartí la carpeta (Lector) con ' + (quien || 'la cuenta de servicio'));
   return j.files || [];
 }
 
@@ -75,8 +76,12 @@ module.exports = async (req, res) => {
     const tk = await token(sa);
 
     // ── Facturas Claro
-    const fa = await listar(tk, CARPETA_FACTURAS);
-    for (const f of fa.filter(f => /^Factura_\d+\.pdf$/i.test(f.name)).slice(0, 8)) {
+    const fa = [], vistos = new Set();
+    for (const c of CARPETAS_FACTURAS) {
+      for (const f of await listar(tk, c, sa.client_email)) if (/^Factura_\d+\.pdf$/i.test(f.name) && !vistos.has(f.name)) { vistos.add(f.name); fa.push(f); }
+    }
+    fa.sort((a, b) => String(b.modifiedTime).localeCompare(String(a.modifiedTime)));
+    for (const f of fa.slice(0, 8)) {
       const sufijo = f.name.match(/\d+/)[0].padStart(8, '0');
       if (conoce.some(n => n.endsWith('-' + sufijo))) continue;
       out.revisados.facturas++;
@@ -92,7 +97,7 @@ module.exports = async (req, res) => {
     }
 
     // ── Extractos Banco Patagonia ("<mes> 2026.pdf")
-    const pa = await listar(tk, CARPETA_PATAGONIA);
+    const pa = await listar(tk, CARPETA_PATAGONIA, sa.client_email);
     for (const f of pa) {
       const m = f.name.match(new RegExp('^(' + MESES_ES.join('|') + ') (\\d{4})\\.pdf$', 'i'));
       if (!m) continue;
