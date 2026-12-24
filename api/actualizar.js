@@ -68,12 +68,28 @@ module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const out = { ok: true, facturas: [], conciliacion: {}, avisos: [], sinAsignar: [], sinConfirmar: [], revisados: { facturas: 0, extractos: 0 } };
   try {
-    if (!process.env.GOOGLE_SERVICE_ACCOUNT_JSON) throw new Error('Falta configurar GOOGLE_SERVICE_ACCOUNT_JSON en Vercel');
-    const sa = JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_JSON);
+    // La clave viene de Vercel o, si no está ahí, la manda el teléfono (pegada en "Conectar Drive"; no se guarda en el servidor)
+    let body = req.body;
+    if (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { body = {}; } }
+    const crudo = process.env.GOOGLE_SERVICE_ACCOUNT_JSON || (body && body.sa) || '';
+    if (!crudo) { out.sinClave = true; throw new Error('Falta pegar la clave de Google. Tocá Más → Conectar Drive'); }
+    let sa;
+    try { sa = typeof crudo === 'string' ? JSON.parse(crudo) : crudo; } catch (e) { throw new Error('La clave pegada no es un JSON válido. Copiala completa, desde la primera { hasta la última }'); }
+    if (!sa || sa.type !== 'service_account' || !sa.client_email || !sa.private_key) throw new Error('Eso no es una clave de cuenta de servicio de Google (falta client_email o private_key)');
+    out.email = sa.client_email;
     const q = req.query || {};
     const conoce = String(q.conoce || '').split(',').filter(Boolean);
     const meses = String(q.meses || '').split(',').filter(Boolean);
     const tk = await token(sa);
+    if (q.probar) {
+      // Solo probar la clave y si las carpetas están compartidas
+      out.carpetas = [];
+      for (const [nombre, id] of [['Facturas Claro', CARPETAS_FACTURAS[0]], ['Guardado desde Chrome', CARPETAS_FACTURAS[1]], ['Patagonia', CARPETA_PATAGONIA]]) {
+        try { await listar(tk, id, sa.client_email); out.carpetas.push({ nombre, id, ok: true }); }
+        catch (e) { out.carpetas.push({ nombre, id, ok: false }); }
+      }
+      return res.status(200).json(out);
+    }
 
     // ── Facturas Claro
     const fa = [], vistos = new Set();

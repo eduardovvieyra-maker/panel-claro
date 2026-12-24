@@ -497,8 +497,25 @@ input[type=range]{flex:1;min-width:120px;accent-color:var(--blue);height:4px;cur
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>
       Actualizar
     </button>
+    <button class="sidebar-link" onclick="drvAbrir()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 2l-2 2m-7.6 7.6a5.5 5.5 0 11-7.8 7.8 5.5 5.5 0 017.8-7.8zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+      Conectar Drive
+    </button>
   </div>
 </nav>
+
+<!-- Conectar Drive: pegar la clave de Google (queda solo en este dispositivo) -->
+<div id="drv-modal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.6);align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px">
+  <div style="background:var(--bg2,#1a1f2b);color:var(--text1,#fff);border:1px solid var(--border2,#333);border-radius:14px;max-width:520px;width:100%;padding:16px;font-size:14px;line-height:1.5">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b style="font-size:17px">Conectar Drive</b><button class="btn btn-ghost" onclick="drvCerrar()">Cerrar</button></div>
+    <div id="drv-estado" style="margin-bottom:10px"></div>
+    <div>1. Abrí <a href="https://drive.google.com/file/d/1pPQSuKGEonoeLG8w0pHOgiGqXNYNmVeM/view" target="_blank" rel="noopener" style="color:#60a5fa">la clave en tu Drive</a> y copiá todo el texto, desde la primera { hasta la última }.</div>
+    <div style="margin:6px 0">2. Pegala acá y tocá Guardar:</div>
+    <textarea id="drv-txt" rows="6" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder='{"type": "service_account", ...}' style="width:100%;box-sizing:border-box;font-family:monospace;font-size:12px;background:var(--bg3,#111);color:inherit;border:1px solid var(--border2,#333);border-radius:8px;padding:8px"></textarea>
+    <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn" style="background:#2563eb;color:#fff" onclick="drvGuardar()">Guardar y probar</button><button class="btn btn-ghost" onclick="drvBorrar()">Borrar clave</button></div>
+    <div style="margin-top:10px;font-size:12px;opacity:.75">La clave queda guardada solo en este teléfono o computadora. No se sube a ningún lado: se usa únicamente para leer tus carpetas de Drive cuando tocás Actualizar.</div>
+  </div>
+</div>
 
 <!-- Bottom Navigation (mobile only) -->
 <nav class="bottom-nav" id="bottom-nav">
@@ -541,6 +558,10 @@ input[type=range]{flex:1;min-width:120px;accent-color:var(--blue);height:4px;cur
   <button class="bn-more-item" onclick="doRefresh();toggleMoreMenu()">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>
     Actualizar
+  </button>
+  <button class="bn-more-item" onclick="drvAbrir();toggleMoreMenu()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 2l-2 2m-7.6 7.6a5.5 5.5 0 11-7.8 7.8 5.5 5.5 0 017.8-7.8zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+    Conectar Drive
   </button>
   <button class="bn-more-item" onclick="printResumen();toggleMoreMenu()">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
@@ -2977,6 +2998,37 @@ function autoMostrarAvisos(a){
   el.style.display='block';
 }
 
+/* ─── Conectar Drive (clave de Google guardada en este dispositivo) ─── */
+const DRV_LS = 'claro_sa_v1';
+function drvClave(){ try{ return localStorage.getItem(DRV_LS)||''; }catch{ return ''; } }
+function drvAbrir(){ const m=$('drv-modal'); m.style.display='flex'; $('drv-txt').value=''; drvPintar(); if(drvClave()) drvProbar(drvClave(), false); }
+function drvCerrar(){ $('drv-modal').style.display='none'; }
+function drvPintar(msg){ $('drv-estado').innerHTML = msg || (drvClave() ? '✅ Hay una clave guardada en este dispositivo.' : '⚠ Todavía no hay clave en este dispositivo.'); }
+function drvBorrar(){ try{ localStorage.removeItem(DRV_LS); }catch{} drvPintar(); }
+async function drvProbar(txt, guardar){
+  drvPintar('Probando la clave con Google…');
+  try{
+    const r = await fetch('/api/actualizar?probar=1', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({sa:txt}), cache:'no-store'});
+    const a = await r.json();
+    if(!a.ok) throw new Error(a.error||('el servidor respondió '+r.status));
+    if(guardar){ try{ localStorage.setItem(DRV_LS, txt); }catch{} $('drv-txt').value=''; }
+    const esc = s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+    const falta = (a.carpetas||[]).filter(c=>!c.ok);
+    let h = '✅ Clave válida'+(guardar?' y guardada':'')+'.';
+    if(falta.length){
+      h += '<div style="margin-top:6px">Falta compartir '+(falta.length===1?'esta carpeta':'estas carpetas')+' con <b style="user-select:all;word-break:break-all">'+esc(a.email)+'</b> como Lector:</div><ul style="margin:4px 0 0 18px">'+
+        falta.map(c=>'<li><a href="https://drive.google.com/drive/folders/'+c.id+'" target="_blank" rel="noopener" style="color:#60a5fa">'+esc(c.nombre)+'</a></li>').join('')+'</ul>'+
+        '<div style="margin-top:4px"><button class="btn btn-ghost" onclick="navigator.clipboard&&navigator.clipboard.writeText('+JSON.stringify(a.email).replace(/"/g,'&quot;')+')">Copiar email</button></div>';
+    } else h += ' Las carpetas ya están compartidas: ya podés tocar Actualizar.';
+    drvPintar(h);
+  }catch(e){ drvPintar('❌ '+String(e.message).replace(/</g,'&lt;')); }
+}
+function drvGuardar(){
+  const t = $('drv-txt').value.trim();
+  if(!t){ drvPintar('Pegá la clave primero.'); return; }
+  drvProbar(t, true);
+}
+
 async function doRefresh() {
   // Dentro de Apps Script (versión vieja): usa Drive de ahí
   try {
@@ -2991,7 +3043,7 @@ async function doRefresh() {
   try {
     const conoce = FACTURAS.map(f=>f.nroFact).filter(Boolean).join(',');
     const meses = Object.keys(CONC_MESES).join(',');
-    const r = await fetch('/api/actualizar?conoce='+encodeURIComponent(conoce)+'&meses='+encodeURIComponent(meses), {cache:'no-store'});
+    const r = await fetch('/api/actualizar?conoce='+encodeURIComponent(conoce)+'&meses='+encodeURIComponent(meses), {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({sa:drvClave()}), cache:'no-store'});
     if(!r.ok) throw new Error('el servidor respondió '+r.status);
     const a = await r.json();
     if(!a.ok) throw new Error(a.error||'error desconocido');
@@ -3013,6 +3065,7 @@ async function doRefresh() {
     const lo2=$('loading'); if(lo2) lo2.style.display='none';
     autoMostrarAvisos({avisos:[{msg:'No pude actualizar desde Drive: '+e.message+'. Los datos que ves son los últimos guardados.'}]});
     init();
+    if(!drvClave()) drvAbrir();
   }
 }
 
